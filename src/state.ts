@@ -1,13 +1,16 @@
-export type Mode = 'tuner' | 'chords'
+export type Mode = 'tuner' | 'chords' | 'exercise'
 
 export const STRING_TARGETS = ['AUTO', 'E2', 'A2', 'D3', 'G3', 'B3', 'E4'] as const
+
+const MODE_CYCLE: Mode[] = ['tuner', 'chords', 'exercise']
 
 export class AppState {
   mode: Mode = 'tuner'
   targetIndex = 0
 
   tap(): void {
-    this.mode = this.mode === 'tuner' ? 'chords' : 'tuner'
+    const next = (MODE_CYCLE.indexOf(this.mode) + 1) % MODE_CYCLE.length
+    this.mode = MODE_CYCLE[next]
   }
 
   swipe(direction: 1 | -1): void {

@@ -8,13 +8,26 @@ import {
 } from '@evenrealities/even_hub_sdk'
 import { AudioPipeline, type AnalysisFrame } from './audio/pipeline'
 import { AppState } from './state'
+import { ExerciseGame } from './exercise'
 import { renderScreen } from './screens'
 import { mountPhoneUi, setPhoneStatus, setPreview } from './phone-ui'
 
-mountPhoneUi()
+const state = new AppState()
+const exercise = new ExerciseGame()
+
+mountPhoneUi({
+  onExerciseConfig: config => exercise.configure(config),
+  onExerciseStart: () => {
+    exercise.start(Date.now())
+    scheduleGlassesRender()
+  },
+  onExerciseStop: () => {
+    exercise.stop()
+    scheduleGlassesRender()
+  },
+})
 
 const bridge = await waitForEvenAppBridge()
-const state = new AppState()
 
 const mainContainer = new TextContainerProperty({
   xPosition: 0,
@@ -26,7 +39,7 @@ const mainContainer = new TextContainerProperty({
   paddingLength: 4,
   containerID: 1,
   containerName: 'tuner',
-  content: renderScreen(state, null),
+  content: renderScreen(state, null, exercise.snapshot(Date.now())),
   isEventCapture: 1,
 })
 
@@ -39,14 +52,14 @@ if (created !== 0) {
 }
 
 let lastFrame: AnalysisFrame | null = null
-let lastRender = renderScreen(state, null)
+let lastRender = renderScreen(state, null, exercise.snapshot(Date.now()))
 let renderTimer: number | null = null
 
 function scheduleGlassesRender(): void {
   if (renderTimer !== null) return
   renderTimer = window.setTimeout(() => {
     renderTimer = null
-    const content = renderScreen(state, lastFrame)
+    const content = renderScreen(state, lastFrame, exercise.snapshot(Date.now()))
     if (content === lastRender) return
     lastRender = content
     setPreview(content)
@@ -58,12 +71,26 @@ function scheduleGlassesRender(): void {
 
 const pipeline = new AudioPipeline((frame: AnalysisFrame) => {
   lastFrame = frame
+  exercise.onFrame(frame)
   scheduleGlassesRender()
 })
 
 const micStarted = await bridge.audioControl(true, AudioInputSource.Glasses)
 setPhoneStatus(micStarted ? 'listening' : 'error', micStarted ? 'Microphone live' : 'Mic failed to start')
 if (!micStarted) console.error('audioControl(true) returned false')
+
+window.setInterval(() => {
+  if (exercise.tick(Date.now())) scheduleGlassesRender()
+  if (exercise.isRunning && state.mode === 'exercise') {
+    const secs = exercise.snapshot(Date.now()).remainingSec
+    if (secs !== lastShownSecond) {
+      lastShownSecond = secs
+      scheduleGlassesRender()
+    }
+  }
+}, 200)
+
+let lastShownSecond = -1
 
 function eventTypeOf(envelope?: { eventType?: OsEventTypeList }): OsEventTypeList | null {
   if (!envelope) return null
@@ -97,13 +124,21 @@ const unsubscribe = bridge.onEvenHubEvent(event => {
   }
 
   if (textType === OsEventTypeList.SCROLL_TOP_EVENT) {
-    state.swipe(1)
+    if (state.mode === 'exercise') {
+      exercise.start(Date.now())
+    } else {
+      state.swipe(1)
+    }
     scheduleGlassesRender()
     return
   }
 
   if (textType === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
-    state.swipe(-1)
+    if (state.mode === 'exercise') {
+      exercise.stop()
+    } else {
+      state.swipe(-1)
+    }
     scheduleGlassesRender()
     return
   }

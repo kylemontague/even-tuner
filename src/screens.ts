@@ -1,6 +1,8 @@
 import { centsBetween, freqToNearestNote, midiFromName, midiToFreq, noteLabel } from './dsp/notes'
 import type { AnalysisFrame } from './audio/pipeline'
 import type { AppState } from './state'
+import type { ExerciseSnapshot } from './exercise'
+import { chordDiagram } from './chords-data'
 
 export function meterBar(cents: number, slots = 21): string {
   const clamped = Math.max(-50, Math.min(50, cents))
@@ -60,8 +62,54 @@ export function renderChordScreen(_state: AppState, frame: AnalysisFrame | null)
   return lines.join('\n')
 }
 
-export function renderScreen(state: AppState, frame: AnalysisFrame | null): string {
-  return state.mode === 'tuner'
-    ? renderTunerScreen(state, frame)
-    : renderChordScreen(state, frame)
+function formatClock(totalSec: number): string {
+  const m = Math.floor(totalSec / 60)
+  const s = totalSec % 60
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
+export function renderExerciseScreen(snapshot: ExerciseSnapshot): string {
+  const lines: string[] = []
+
+  if (!snapshot.running && !snapshot.finished) {
+    lines.push('EXERCISE')
+    lines.push('')
+    lines.push(`${snapshot.config.chords.length} chords - ${snapshot.config.durationSec}s`)
+    lines.push('')
+    lines.push('swipe up to start')
+    return lines.join('\n')
+  }
+
+  if (snapshot.finished) {
+    lines.push(`DONE  pts ${snapshot.score}/${snapshot.attempts}`)
+    lines.push('')
+    lines.push('swipe up to go again')
+    return lines.join('\n')
+  }
+
+  lines.push(`EX ${formatClock(snapshot.remainingSec)}  pts ${snapshot.score}`)
+
+  if (snapshot.target === null) {
+    lines.push('')
+    lines.push('...')
+    return lines.join('\n')
+  }
+
+  lines.push(snapshot.target)
+  if (snapshot.config.showDiagram) {
+    const diagram = chordDiagram(snapshot.target)
+    if (diagram) lines.push(...diagram)
+  }
+
+  return lines.join('\n')
+}
+
+export function renderScreen(
+  state: AppState,
+  frame: AnalysisFrame | null,
+  exercise: ExerciseSnapshot,
+): string {
+  if (state.mode === 'tuner') return renderTunerScreen(state, frame)
+  if (state.mode === 'chords') return renderChordScreen(state, frame)
+  return renderExerciseScreen(exercise)
 }

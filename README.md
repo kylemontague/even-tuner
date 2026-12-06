@@ -9,15 +9,18 @@ Listen through the glasses' four-mic array, run FFT + pitch detection on the pho
 - **Tuner mode** — real-time monophonic pitch detection with a ±50-cent meter, flat/sharp indicators, and an in-tune marker at ±5 cents. Detects notes from `C2` (65 Hz) to `C7` (2093 Hz): guitar, bass, ukulele, voice, keys.
 - **Target strings** — swipe up/down to select a guitar string (`E2 A2 D3 G3 B3 E4`); the meter then shows cents against that string's reference pitch instead of the nearest note.
 - **Chord mode** — chromagram + chord-template matching for majors, minors, 7ths, maj7, m7, sus2, sus4, dim and power chords, with a confidence percentage and second-best guess.
+- **Chord wheel exercise** — a timed practice game: the lens shows a randomised chord from your chosen pool, you play it, the mic recognises it, and you score a point and get the next chord. Duration (30–120 s), chord pool, and name-only vs name+fingering-diagram display are all configured from the phone; swipe up/down starts and stops the round.
 - **Glasses-native UI** — compact monochrome HUD using the G2's block-glyph progress meter; all DSP runs locally on the phone, no network, no API keys.
 
 ## Controls (glasses)
 
 | Gesture | Action |
 |---|---|
-| Tap | Switch Tuner ↔ Chords |
-| Swipe up / down | Cycle target string (Tuner mode) |
+| Tap | Cycle mode: Tuner → Chords → Exercise |
+| Swipe up / down | Cycle target string (Tuner) · start/stop round (Exercise) |
 | Double-tap | Exit app |
+
+Exercise settings (chord pool, duration, diagram display, Start/Stop) live in the phone WebView panel.
 
 ## Architecture
 
@@ -79,6 +82,9 @@ npm test
 | `src/dsp/notes.ts` | Frequency ↔ note conversion, cents math, string targets |
 | `src/screens.ts` | Text renderers for the tuner and chord HUD |
 | `src/state.ts` | Mode + target-string state machine |
+| `src/exercise.ts` | Chord wheel game: randomised targets, hold-to-score, timer, cooldown |
+| `src/chords-data.ts` | Open-chord library with fret fingerings |
+| `src/phone-ui.ts` | Phone-side panel: status, glasses preview, exercise settings |
 | `tests/` | Vitest DSP tests |
 
 ## Roadmap ideas
