@@ -2,6 +2,7 @@ import { centsBetween, freqToNearestNote, midiFromName, midiToFreq, noteLabel } 
 import type { AnalysisFrame } from './audio/pipeline'
 import type { AppState } from './state'
 import type { ExerciseSnapshot } from './exercise'
+import type { MetronomeSnapshot } from './metronome'
 import { chordDiagram } from './chords-data'
 
 export function meterBar(cents: number, slots = 21): string {
@@ -104,12 +105,42 @@ export function renderExerciseScreen(snapshot: ExerciseSnapshot): string {
   return lines.join('\n')
 }
 
+function beatRow(beat: number, beatsPerBar: number): string {
+  let row = ''
+  for (let i = 0; i < beatsPerBar; i++) {
+    if (i === beat) row += '█'
+    else if (i === 0) row += '▄'
+    else row += '─'
+  }
+  return row
+}
+
+export function renderMetronomeScreen(snapshot: MetronomeSnapshot): string {
+  const lines: string[] = []
+  lines.push(`METRO  ${snapshot.bpm}bpm ${snapshot.signature}`)
+
+  if (!snapshot.running) {
+    lines.push('')
+    lines.push('swipe up to start')
+    return lines.join('\n')
+  }
+
+  const beat = snapshot.beat >= 0 ? snapshot.beat : 0
+  lines.push(`bar ${snapshot.bar}  beat ${beat + 1}/${snapshot.beatsPerBar}`)
+  lines.push(beatRow(snapshot.beat, snapshot.beatsPerBar))
+  lines.push('')
+  lines.push('swipe down to stop')
+  return lines.join('\n')
+}
+
 export function renderScreen(
   state: AppState,
   frame: AnalysisFrame | null,
   exercise: ExerciseSnapshot,
+  metronome: MetronomeSnapshot,
 ): string {
   if (state.mode === 'tuner') return renderTunerScreen(state, frame)
   if (state.mode === 'chords') return renderChordScreen(state, frame)
-  return renderExerciseScreen(exercise)
+  if (state.mode === 'exercise') return renderExerciseScreen(exercise)
+  return renderMetronomeScreen(metronome)
 }

@@ -1,8 +1,8 @@
-export type Mode = 'tuner' | 'chords' | 'exercise'
+export type Mode = 'tuner' | 'chords' | 'exercise' | 'metronome'
 
 export const STRING_TARGETS = ['AUTO', 'E2', 'A2', 'D3', 'G3', 'B3', 'E4'] as const
 
-const MODE_CYCLE: Mode[] = ['tuner', 'chords', 'exercise']
+const MODE_CYCLE: Mode[] = ['tuner', 'chords', 'exercise', 'metronome']
 
 export class AppState {
   mode: Mode = 'tuner'

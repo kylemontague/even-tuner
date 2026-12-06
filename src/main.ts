@@ -9,11 +9,40 @@ import {
 import { AudioPipeline, type AnalysisFrame } from './audio/pipeline'
 import { AppState } from './state'
 import { ExerciseGame } from './exercise'
+import { MetronomeEngine } from './metronome'
 import { renderScreen } from './screens'
 import { mountPhoneUi, setPhoneStatus, setPreview } from './phone-ui'
 
 const state = new AppState()
 const exercise = new ExerciseGame()
+const metronome = new MetronomeEngine(event => {
+  if (metronome.currentConfig.click) playClick(event.isDownbeat)
+})
+
+let audioCtx: AudioContext | null = null
+
+function resumeAudio(): void {
+  if (!audioCtx) audioCtx = new AudioContext()
+  void audioCtx.resume()
+}
+
+function playClick(downbeat: boolean): void {
+  if (!audioCtx) return
+  const t = audioCtx.currentTime
+  const osc = audioCtx.createOscillator()
+  const gain = audioCtx.createGain()
+  osc.frequency.value = downbeat ? 1600 : 1100
+  gain.gain.setValueAtTime(0.25, t)
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05)
+  osc.connect(gain)
+  gain.connect(audioCtx.destination)
+  osc.start(t)
+  osc.stop(t + 0.06)
+}
+
+function metroSnapshot() {
+  return metronome.snapshot(Date.now())
+}
 
 mountPhoneUi({
   onExerciseConfig: config => exercise.configure(config),
@@ -23,6 +52,16 @@ mountPhoneUi({
   },
   onExerciseStop: () => {
     exercise.stop()
+    scheduleGlassesRender()
+  },
+  onMetronomeConfig: config => metronome.configure(config),
+  onMetronomeStart: () => {
+    resumeAudio()
+    metronome.start(Date.now())
+    scheduleGlassesRender()
+  },
+  onMetronomeStop: () => {
+    metronome.stop()
     scheduleGlassesRender()
   },
 })
@@ -39,7 +78,7 @@ const mainContainer = new TextContainerProperty({
   paddingLength: 4,
   containerID: 1,
   containerName: 'tuner',
-  content: renderScreen(state, null, exercise.snapshot(Date.now())),
+  content: renderScreen(state, null, exercise.snapshot(Date.now()), metroSnapshot()),
   isEventCapture: 1,
 })
 
@@ -52,14 +91,14 @@ if (created !== 0) {
 }
 
 let lastFrame: AnalysisFrame | null = null
-let lastRender = renderScreen(state, null, exercise.snapshot(Date.now()))
+let lastRender = renderScreen(state, null, exercise.snapshot(Date.now()), metroSnapshot())
 let renderTimer: number | null = null
 
 function scheduleGlassesRender(): void {
   if (renderTimer !== null) return
   renderTimer = window.setTimeout(() => {
     renderTimer = null
-    const content = renderScreen(state, lastFrame, exercise.snapshot(Date.now()))
+    const content = renderScreen(state, lastFrame, exercise.snapshot(Date.now()), metroSnapshot())
     if (content === lastRender) return
     lastRender = content
     setPreview(content)
@@ -80,6 +119,7 @@ setPhoneStatus(micStarted ? 'listening' : 'error', micStarted ? 'Microphone live
 if (!micStarted) console.error('audioControl(true) returned false')
 
 window.setInterval(() => {
+  if (metronome.tick(Date.now()) > 0) scheduleGlassesRender()
   if (exercise.tick(Date.now())) scheduleGlassesRender()
   if (exercise.isRunning && state.mode === 'exercise') {
     const secs = exercise.snapshot(Date.now()).remainingSec
@@ -88,7 +128,7 @@ window.setInterval(() => {
       scheduleGlassesRender()
     }
   }
-}, 200)
+}, 25)
 
 let lastShownSecond = -1
 
@@ -126,6 +166,9 @@ const unsubscribe = bridge.onEvenHubEvent(event => {
   if (textType === OsEventTypeList.SCROLL_TOP_EVENT) {
     if (state.mode === 'exercise') {
       exercise.start(Date.now())
+    } else if (state.mode === 'metronome') {
+      resumeAudio()
+      metronome.start(Date.now())
     } else {
       state.swipe(1)
     }
@@ -136,6 +179,8 @@ const unsubscribe = bridge.onEvenHubEvent(event => {
   if (textType === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
     if (state.mode === 'exercise') {
       exercise.stop()
+    } else if (state.mode === 'metronome') {
+      metronome.stop()
     } else {
       state.swipe(-1)
     }
