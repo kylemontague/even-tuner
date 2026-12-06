@@ -2,6 +2,7 @@ import { FFT, hannWindow } from '../dsp/fft'
 import { yin, PitchStabilizer } from '../dsp/pitch'
 import { chromaFromMagnitudes, ChromaSmoother } from '../dsp/chroma'
 import { topChords, type ChordMatch } from '../dsp/chords'
+import { refinePitchWithSpectrum } from '../dsp/refine'
 
 export const SAMPLE_RATE = 16000
 const FFT_SIZE = 8192
@@ -80,8 +81,8 @@ export class AudioPipeline {
     const level = Math.sqrt(sum / Math.max(1, pitchCount))
 
     const raw = yin(pitchBuf.subarray(0, pitchCount), this.sampleRate)
-    const stabilized = this.stabilizer.push(raw.freq)
 
+    let freq = raw.freq
     let chroma: Float64Array | null = null
     let chords: ChordMatch[] = []
     if (this.filled >= FFT_SIZE && level > 0.002) {
@@ -89,10 +90,15 @@ export class AudioPipeline {
       const fftCount = this.readLatest(FFT_SIZE, fftBuf)
       if (fftCount === FFT_SIZE) {
         this.fft.magnitudes(fftBuf, this.window, this.magnitudes)
+        if (freq > 0) {
+          freq = refinePitchWithSpectrum(freq, this.magnitudes, this.sampleRate, FFT_SIZE).freq
+        }
         chroma = this.chromaSmoother.push(chromaFromMagnitudes(this.magnitudes, this.sampleRate, FFT_SIZE))
         chords = topChords(chroma, 2)
       }
     }
+
+    const stabilized = this.stabilizer.push(freq)
 
     this.onFrame({
       rms: level,

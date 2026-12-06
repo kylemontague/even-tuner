@@ -10,6 +10,25 @@ export interface PitchResult {
   probability: number
 }
 
+function sampleAt(buf: Float32Array, position: number): number {
+  const idx = Math.floor(position)
+  if (idx < 1 || idx + 2 >= buf.length) {
+    const safe = Math.max(0, Math.min(buf.length - 1, idx))
+    return buf[safe] + (buf[safe + 1] - buf[safe]) * (position - safe)
+  }
+  const frac = position - idx
+  const pm1 = buf[idx - 1]
+  const p0 = buf[idx]
+  const p1 = buf[idx + 1]
+  const p2 = buf[idx + 2]
+  return 0.5 * (
+    2 * p0 +
+    (-pm1 + p1) * frac +
+    (2 * pm1 - 5 * p0 + 4 * p1 - p2) * frac * frac +
+    (-pm1 + 3 * p0 - 3 * p1 + p2) * frac * frac * frac
+  )
+}
+
 function fractionalDifference(
   buf: Float32Array,
   integrationWindow: number,
@@ -17,11 +36,8 @@ function fractionalDifference(
 ): number {
   let sum = 0
   for (let j = 0; j < integrationWindow; j++) {
-    const idx = Math.floor(j + tau)
-    if (idx + 1 >= buf.length) break
-    const frac = j + tau - idx
-    const interpolated = buf[idx] + (buf[idx + 1] - buf[idx]) * frac
-    const delta = buf[j] - interpolated
+    const shifted = sampleAt(buf, j + tau)
+    const delta = buf[j] - shifted
     sum += delta * delta
   }
   return sum
@@ -53,7 +69,7 @@ function refineTau(buf: Float32Array, integrationWindow: number, tau0: number): 
 
 const DEFAULTS = {
   minFreq: 60,
-  maxFreq: 1400,
+  maxFreq: 2100,
   threshold: 0.15,
   minRms: 0.008,
 }

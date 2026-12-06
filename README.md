@@ -6,7 +6,7 @@ Listen through the glasses' four-mic array, run FFT + pitch detection on the pho
 
 ## Features
 
-- **Tuner mode** — real-time monophonic pitch detection with a ±50-cent meter, flat/sharp indicators, and an in-tune marker at ±5 cents. Detects notes from `C2` (65 Hz) to `E6` (~1319 Hz): guitar, bass, ukulele, voice.
+- **Tuner mode** — real-time monophonic pitch detection with a ±50-cent meter, flat/sharp indicators, and an in-tune marker at ±5 cents. Detects notes from `C2` (65 Hz) to `C7` (2093 Hz): guitar, bass, ukulele, voice, keys.
 - **Target strings** — swipe up/down to select a guitar string (`E2 A2 D3 G3 B3 E4`); the meter then shows cents against that string's reference pitch instead of the nearest note.
 - **Chord mode** — chromagram + chord-template matching for majors, minors, 7ths, maj7, m7, sus2, sus4, dim and power chords, with a confidence percentage and second-best guess.
 - **Glasses-native UI** — compact monochrome HUD using the G2's block-glyph progress meter; all DSP runs locally on the phone, no network, no API keys.
@@ -34,7 +34,7 @@ G2 mic array ──BLE──> Even App (phone) ──WebView──> this plugin
 
 The app is a standard Vite + TypeScript web page running inside the Even companion app's WebView, glued to the glasses by [`@evenrealities/even_hub_sdk`](https://www.npmjs.com/package/@evenrealities/even_hub_sdk). It declares the `g2-microphone` permission in `app.json`; PCM arrives in 16 kHz signed 16-bit little-endian mono chunks via `event.audioEvent.audioPcm`.
 
-Why two detectors? FFT resolution at 16 kHz is ~2 Hz per bin — fine for a chromagram, but at the low E (82 Hz) one cent is 0.05 Hz, so the tuner uses the time-domain YIN algorithm (with fractional-period refinement) for accurate cents, and reserves the FFT for polyphonic chord recognition.
+Why two detectors? FFT resolution at 16 kHz is ~2 Hz per bin — fine for a chromagram, but at the low E (82 Hz) one cent is 0.05 Hz, so the tuner uses the time-domain YIN algorithm for the coarse period, refines it with cubic-interpolated fractional-lag search, then cross-checks against the FFT spectrum (which is naturally fine at high frequencies) to sharpen the cents reading and correct octave errors at the top of the range.
 
 ## Getting started
 
@@ -71,7 +71,8 @@ npm test
 | `app.json` | Even Hub manifest (id, entrypoint, `g2-microphone` permission) |
 | `src/main.ts` | Bridge setup, page container, event routing, mic lifecycle |
 | `src/audio/pipeline.ts` | PCM ring buffer + analysis scheduler (128 ms hop) |
-| `src/dsp/pitch.ts` | YIN pitch detection + fractional-period refinement + smoothing |
+| `src/dsp/pitch.ts` | YIN pitch detection + cubic fractional-period refinement + smoothing |
+| `src/dsp/refine.ts` | FFT-peak refinement with octave cross-check |
 | `src/dsp/fft.ts` | Radix-2 FFT and Hann window |
 | `src/dsp/chroma.ts` | FFT → 12-class chromagram with temporal smoothing |
 | `src/dsp/chords.ts` | Chord-template matching (cosine similarity) |

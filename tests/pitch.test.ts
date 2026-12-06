@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { yin } from '../src/dsp/pitch'
 import { centsBetween } from '../src/dsp/notes'
+import { FFT, hannWindow } from '../src/dsp/fft'
+import { refinePitchWithSpectrum } from '../src/dsp/refine'
 
 const SAMPLE_RATE = 16000
 const WINDOW = 8192
+
+const fft = new FFT(WINDOW)
+const analysisWindow = hannWindow(WINDOW)
+
+function spectrumOf(buf: Float32Array): Float64Array {
+  const mag = new Float64Array(WINDOW >> 1)
+  fft.magnitudes(buf, analysisWindow, mag)
+  return mag
+}
 
 function sine(freq: number, seconds: number, amplitude = 0.5): Float32Array {
   const n = Math.round(seconds * SAMPLE_RATE)
@@ -41,6 +52,15 @@ describe('yin', () => {
     const result = yin(buf, SAMPLE_RATE)
     expect(result.freq).toBeGreaterThan(0)
     expect(Math.abs(centsBetween(result.freq, freq))).toBeLessThanOrEqual(5)
+  })
+
+  it('detects C7 through the full chain: YIN coarse estimate corrected by spectrum cross-check', () => {
+    const freq = 2093.0
+    const buf = sine(freq, WINDOW / SAMPLE_RATE)
+    const coarse = yin(buf, SAMPLE_RATE)
+    expect(coarse.freq).toBeGreaterThan(0)
+    const refined = refinePitchWithSpectrum(coarse.freq, spectrumOf(buf), SAMPLE_RATE, WINDOW)
+    expect(Math.abs(centsBetween(refined.freq, freq))).toBeLessThanOrEqual(5)
   })
 
   it.each([
