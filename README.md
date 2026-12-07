@@ -4,6 +4,18 @@ A guitar tuner and chord recogniser for the [Even Realities G2](https://www.even
 
 Listen through the glasses' four-mic array, run FFT + pitch detection on the phone, and show the result on the lens: the note you are playing (e.g. `G#2`), how many cents flat or sharp you are, and a tuning meter. Chord mode names the chord you are strumming (e.g. `Am`, `E7`).
 
+## Screens
+
+Rendered at the G2's native 576x288 resolution from the app's own HUD renderers (`src/screens.ts`), so the layouts match what appears on the lens.
+
+| Tuner - in tune | Tuner - flat | Chord mode |
+|---|---|---|
+| ![Tuner in tune](docs/screens/tuner-ok.png) | ![Tuner flat](docs/screens/tuner-flat.png) | ![Chord mode](docs/screens/chords.png) |
+
+| Chord wheel exercise | Visual metronome | Round summary |
+|---|---|---|
+| ![Chord wheel exercise](docs/screens/exercise.png) | ![Visual metronome](docs/screens/metronome.png) | ![Round summary](docs/screens/exercise-done.png) |
+
 ## Features
 
 - **Tuner mode** — real-time monophonic pitch detection with a ±50-cent meter, flat/sharp indicators, and an in-tune marker at ±5 cents. Detects notes from `C2` (65 Hz) to `C7` (2093 Hz): guitar, bass, ukulele, voice, keys.
