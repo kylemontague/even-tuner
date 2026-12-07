@@ -18,22 +18,29 @@ Rendered at the G2's native 576x288 resolution from the app's own HUD renderers 
 
 ## Features
 
-- **Tuner mode** — real-time monophonic pitch detection with a ±50-cent meter, flat/sharp indicators, and an in-tune marker at ±5 cents. Detects notes from `C2` (65 Hz) to `C7` (2093 Hz): guitar, bass, ukulele, voice, keys.
-- **Target strings** — swipe up/down to select a guitar string (`E2 A2 D3 G3 B3 E4`); the meter then shows cents against that string's reference pitch instead of the nearest note.
-- **Chord mode** — chromagram + chord-template matching for majors, minors, 7ths, maj7, m7, sus2, sus4, dim and power chords, with a confidence percentage and second-best guess.
-- **Chord wheel exercise** — a timed practice game: the lens shows a randomised chord from your chosen pool, you play it, the mic recognises it, and you score a point and get the next chord. Duration (30–120 s), chord pool, and name-only vs name+fingering-diagram display are all configured from the phone; swipe up/down starts and stops the round.
-- **Visual metronome** — a beat pulse row on the lens with a downbeat marker, at 40–208 BPM in 2/4, 3/4, 4/4 or 6/8. Tempo, time signature, and an optional audible click from the phone speaker are set from the phone panel; swipe up/down starts and stops it. The click is sample-accurate phone audio, while the visual pulse beats with the display-update cadence (±30–60 ms of jitter — tight enough to follow, not a replacement for the click).
-- **Glasses-native UI** — compact monochrome HUD using the G2's block-glyph progress meter; all DSP runs locally on the phone, no network, no API keys.
+- **Tuner mode— real-time monophonic pitch detection with a ±50-cent meter, flat/sharp indicators, and an in-tune marker at ±5 cents. Detects notes from `C1` (33 Hz, bass profile) to `C7` (2093 Hz): guitar, bass, ukulele, voice, keys.
+- **Guided string tuning— pick a string (or let AUTO find the note), hold it in tune for about a second, and the tuner marks it done and advances to the next one automatically, with per-string progress on the lens.
+- **Alternate tunings— Drop D, half-step down, Open G, Open D, DADGAD, bass 4-string and ukulele GCEA, selectable from the phone; swipe targets follow the active tuning.
+- **Instrument profiles— Guitar, Bass and Ukulele presets that set the tuning, the detection frequency range, and the scale-trainer fretboard.
+- **Chord mode— chromagram + chord-template matching for majors, minors, 7ths, maj7, m7, sus2, sus4, dim and power chords, with a confidence percentage and second-best guess.
+- **Chord library— swipe through the nine built-in open chords with fingering diagrams on the lens.
+- **Chord wheel exercise— a timed practice game with a randomised chord pool, hold-to-score recognition, live streak tracking, per-miss accuracy, and a persistent best score per round length. Duration (30–120 s), chord pool, and name-only vs name+fingering-diagram display are all configured from the phone; swipe up/down starts and stops the round.
+- **Scale trainer— an ASCII fretboard on the lens showing any of five scale patterns (major, natural minor, major/minor pentatonic, blues) in any key, for the active instrument's tuning, with a live in-scale/off-scale verdict on the note you play.
+- **Visual metronome— a beat pulse row on the lens with a downbeat marker, at 40–208 BPM in 2/4, 3/4, 4/4 or 6/8, with an optional sample-accurate click from the phone speaker. Beat changes bypass the render debounce for tighter visual sync.
+- **Auto mode switch** (optional)— hear a sustained confident chord while tuning and the app jumps to chord mode; a stable single note in chord mode jumps back. Power chords are ignored so single-string tuning doesn't false-trigger.
+- **Audio source— glasses mic (default) or phone mic fallback; the phone path captures at the native rate, resamples to 16 kHz, and releases the glasses microphones.
+- **Sync test— fires six click+pulse pairs and reports the app-side timing gap between the scheduled phone click and the glasses display update.
+- **Glasses-native UI— compact monochrome HUD using the G2's block-glyph progress meter; all DSP runs locally on the phone, no network, no API keys.
 
 ## Controls (glasses)
 
 | Gesture | Action |
 |---|---|
-| Tap | Cycle mode: Tuner → Chords → Exercise → Metronome |
-| Swipe up / down | Cycle target string (Tuner) · start/stop round (Exercise) · start/stop beat (Metronome) |
+| Tap | Cycle mode:Tuner → Chords → Library → Exercise → Scales → Metronome |
+| Swipe up / down | Cycle target string (Tuner) · browse chords (Library) · start/stop round (Exercise) · start/stop beat (Metronome) |
 | Double-tap | Exit app |
 
-Exercise settings (chord pool, duration, diagram display, Start/Stop) and metronome settings (BPM, time signature, click, Start/Stop) live in the phone WebView panel.
+Everything else— instrument profile, tuning, guided tuning, mic source, auto-switch, scale root/pattern, exercise settings, metronome settings, and the sync test— lives in the phone WebView panel, which also has one-tap buttons to jump straight to any mode.
 
 ## Architecture
 
@@ -95,15 +102,23 @@ npm test
 | `src/dsp/notes.ts` | Frequency ↔ note conversion, cents math, string targets |
 | `src/screens.ts` | Text renderers for the tuner and chord HUD |
 | `src/state.ts` | Mode + target-string state machine |
-| `src/exercise.ts` | Chord wheel game: randomised targets, hold-to-score, timer, cooldown |
+| `src/exercise.ts` | Chord wheel game: randomised targets, hold-to-score, misses, streaks, timer |
 | `src/metronome.ts` | Absolute-grid beat scheduler: tempo, time signatures, bar/beat wrap, drift-free catch-up |
+| `src/tuner.ts` | Guided string-by-string tuning state machine |
+| `src/tunings.ts` | Tuning presets (standard, drop D, open G/D, DADGAD, bass, ukulele) |
+| `src/profiles.ts` | Instrument profiles: tuning + detection frequency range |
+| `src/dsp/scales.ts` | Scale patterns and pitch-class membership |
+| `src/fretboard.ts` | ASCII fretboard renderer for the scale trainer |
+| `src/autoswitch.ts` | Tuner ↔ chords auto-switching heuristic |
+| `src/phone-mic.ts` | Phone microphone capture, float→s16le, 48 kHz→16 kHz resampler |
+| `src/calibration.ts` | Click/pulse sync-test statistics |
 | `src/chords-data.ts` | Open-chord library with fret fingerings |
 | `src/phone-ui.ts` | Phone-side panel: status, glasses preview, exercise settings |
 | `tests/` | Vitest DSP tests |
 
 ## Roadmap ideas
 
-- Phone-microphone fallback (`AudioInputSource.Phone`) for higher SNR placement
-- Reference tone playback cue on target strings
-- Chord library screen with suggested fingerings
-- Alternate tunings (drop D, half-step down, ukulele/bass string sets)
+- Setlist / chord teleprompter with timed chord changes
+- Ear-training mode (app plays an interval, you answer on the guitar)
+- Reference tone playback for by-ear tuning
+- Session stats: practice time, tuning stability histogram
