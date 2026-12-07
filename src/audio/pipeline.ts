@@ -25,6 +25,13 @@ export class AudioPipeline {
   private writeIndex = 0
   private filled = 0
   private pending = 0
+  private minFreq = 60
+  private maxFreq = 2100
+
+  setRange(minFreq: number, maxFreq: number): void {
+    this.minFreq = minFreq
+    this.maxFreq = maxFreq
+  }
 
   private readonly fft = new FFT(FFT_SIZE)
   private readonly window = hannWindow(FFT_SIZE)
@@ -80,7 +87,10 @@ export class AudioPipeline {
     for (let i = 0; i < pitchCount; i++) sum += pitchBuf[i] * pitchBuf[i]
     const level = Math.sqrt(sum / Math.max(1, pitchCount))
 
-    const raw = yin(pitchBuf.subarray(0, pitchCount), this.sampleRate)
+    const raw = yin(pitchBuf.subarray(0, pitchCount), this.sampleRate, {
+      minFreq: this.minFreq,
+      maxFreq: this.maxFreq,
+    })
 
     let freq = raw.freq
     let chroma: Float64Array | null = null
@@ -93,7 +103,9 @@ export class AudioPipeline {
         if (freq > 0) {
           freq = refinePitchWithSpectrum(freq, this.magnitudes, this.sampleRate, FFT_SIZE).freq
         }
-        chroma = this.chromaSmoother.push(chromaFromMagnitudes(this.magnitudes, this.sampleRate, FFT_SIZE))
+        chroma = this.chromaSmoother.push(
+          chromaFromMagnitudes(this.magnitudes, this.sampleRate, FFT_SIZE, this.minFreq, this.maxFreq),
+        )
         chords = topChords(chroma, 2)
       }
     }

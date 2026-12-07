@@ -14,11 +14,15 @@ export interface ExerciseSnapshot {
   score: number
   attempts: number
   remainingSec: number
+  streak: number
+  bestStreak: number
+  best: number | null
   config: ExerciseConfig
 }
 
 export const HOLD_FRAMES = 2
 export const COOLDOWN_FRAMES = 3
+export const MISS_FRAMES = 48
 
 export type ChordFrame = Pick<AnalysisFrame, 'chroma'>
 
@@ -37,6 +41,10 @@ export class ExerciseGame {
   private startedAt = 0
   private holdCount = 0
   private cooldown = 0
+  private presentFrames = 0
+  private streak = 0
+  private bestStreak = 0
+  private best: number | null = null
 
   constructor(private readonly rng: () => number = Math.random) {}
 
@@ -51,6 +59,10 @@ export class ExerciseGame {
     return this.running
   }
 
+  setBest(best: number): void {
+    this.best = best
+  }
+
   start(now: number): void {
     if (this.config.chords.length === 0) return
     this.running = true
@@ -60,6 +72,9 @@ export class ExerciseGame {
     this.startedAt = now
     this.holdCount = 0
     this.cooldown = 0
+    this.presentFrames = 0
+    this.streak = 0
+    this.bestStreak = 0
     this.target = this.pickTarget(null)
   }
 
@@ -87,6 +102,13 @@ export class ExerciseGame {
       return
     }
 
+    this.presentFrames++
+    if (this.presentFrames >= MISS_FRAMES) {
+      this.attempts++
+      this.streak = 0
+      this.presentFrames = 0
+    }
+
     const best = frame.chroma ? topChords(frame.chroma, 1)[0] : undefined
 
     if (best && best.name === this.target) {
@@ -94,7 +116,10 @@ export class ExerciseGame {
       if (this.holdCount >= HOLD_FRAMES) {
         this.score++
         this.attempts++
+        this.streak++
+        this.bestStreak = Math.max(this.bestStreak, this.streak)
         this.holdCount = 0
+        this.presentFrames = 0
         this.cooldown = COOLDOWN_FRAMES
         this.target = this.pickTarget(this.target)
       }
@@ -114,6 +139,9 @@ export class ExerciseGame {
       score: this.score,
       attempts: this.attempts,
       remainingSec,
+      streak: this.streak,
+      bestStreak: this.bestStreak,
+      best: this.best,
       config: { ...this.config, chords: [...this.config.chords] },
     }
   }

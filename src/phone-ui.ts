@@ -1,8 +1,13 @@
 import { CHORD_LIBRARY } from './chords-data'
 import type { ExerciseConfig } from './exercise'
 import { TIME_SIGNATURES, type TimeSignature } from './metronome'
+import { TUNINGS } from './tunings'
+import { PROFILES } from './profiles'
+import { SCALES } from './dsp/scales'
+import { NOTE_NAMES } from './dsp/notes'
 
 type Status = 'connecting' | 'listening' | 'error'
+export type AudioSource = 'glasses' | 'phone'
 
 export interface PhoneUiHooks {
   onExerciseConfig(config: ExerciseConfig): void
@@ -11,6 +16,14 @@ export interface PhoneUiHooks {
   onMetronomeConfig(config: { bpm: number; signature: TimeSignature; click: boolean }): void
   onMetronomeStart(): void
   onMetronomeStop(): void
+  onProfile(profileId: string): void
+  onTuning(tuningId: string): void
+  onGuided(enabled: boolean): void
+  onSource(source: AudioSource): void
+  onAutoSwitch(enabled: boolean): void
+  onScaleConfig(config: { root: number; scaleId: string }): void
+  onJumpMode(mode: string): void
+  onCalibrate(): void
 }
 
 let statusEl: HTMLDivElement
@@ -21,6 +34,8 @@ let chordBoxes: HTMLInputElement[] = []
 let bpmEl: HTMLInputElement
 let signatureEl: HTMLSelectElement
 let clickEl: HTMLInputElement
+let bestEl: HTMLDivElement
+let calResultEl: HTMLDivElement
 
 function selectedChords(): string[] {
   return CHORD_LIBRARY.filter((_, i) => chordBoxes[i]?.checked).map(c => c.name)
@@ -42,6 +57,15 @@ function currentConfig(): ExerciseConfig {
   }
 }
 
+const MODE_BUTTONS: Array<{ mode: string; label: string }> = [
+  { mode: 'tuner', label: 'Tuner' },
+  { mode: 'chords', label: 'Chords' },
+  { mode: 'library', label: 'Library' },
+  { mode: 'exercise', label: 'Exercise' },
+  { mode: 'scales', label: 'Scales' },
+  { mode: 'metronome', label: 'Metro' },
+]
+
 export function mountPhoneUi(hooks: PhoneUiHooks): void {
   const app = document.querySelector<HTMLDivElement>('#app')!
   const chordChecks = CHORD_LIBRARY.map(c => {
@@ -54,6 +78,59 @@ export function mountPhoneUi(hooks: PhoneUiHooks): void {
     <main class="panel">
       <h1>Even Tuner</h1>
       <div id="status" class="status">Connecting...</div>
+
+      <section class="card">
+        <h2>Setup</h2>
+        <div class="row">
+          <label class="field">Instrument
+            <select id="profile">
+              ${PROFILES.map(p => `<option value="${p.id}" ${p.id === 'guitar' ? 'selected' : ''}>${p.label}</option>`).join('')}
+            </select>
+          </label>
+          <label class="field">Tuning
+            <select id="tuning">
+              ${TUNINGS.map(t => `<option value="${t.id}">${t.label}</option>`).join('')}
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="guided" checked> Guided string tuning</label>
+          <label class="check"><input type="checkbox" id="autoswitch"> Auto mode switch</label>
+        </div>
+        <div class="row">
+          <label class="field">Mic
+            <select id="source">
+              <option value="glasses" selected>Glasses</option>
+              <option value="phone">Phone</option>
+            </select>
+          </label>
+          <button id="cal-run" class="btn">Run sync test</button>
+        </div>
+        <div id="cal-result" class="hint"></div>
+      </section>
+
+      <section class="card">
+        <h2>Jump to mode</h2>
+        <div class="pool">
+          ${MODE_BUTTONS.map(b => `<button class="btn mode-btn" data-mode="${b.mode}">${b.label}</button>`).join('')}
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Scale trainer</h2>
+        <div class="row">
+          <label class="field">Root
+            <select id="scale-root">
+              ${NOTE_NAMES.map((n, i) => `<option value="${i}" ${i === 9 ? 'selected' : ''}>${n}</option>`).join('')}
+            </select>
+          </label>
+          <label class="field">Scale
+            <select id="scale-type">
+              ${SCALES.map(s => `<option value="${s.id}" ${s.id === 'minor-pent' ? 'selected' : ''}>${s.label}</option>`).join('')}
+            </select>
+          </label>
+        </div>
+      </section>
 
       <section class="card">
         <h2>Chord wheel exercise</h2>
@@ -95,8 +172,9 @@ export function mountPhoneUi(hooks: PhoneUiHooks): void {
         </div>
       </section>
 
+      <div id="best" class="hint"></div>
       <pre id="preview"></pre>
-      <footer>Tap glasses: switch mode &middot; Swipe: strings / exercise start-stop &middot; Double-tap: exit</footer>
+      <footer>Tap glasses: switch mode &middot; Swipe: strings / browse / start-stop &middot; Double-tap: exit</footer>
     </main>
   `
 
@@ -110,8 +188,13 @@ export function mountPhoneUi(hooks: PhoneUiHooks): void {
   bpmEl = app.querySelector<HTMLInputElement>('#bpm')!
   signatureEl = app.querySelector<HTMLSelectElement>('#signature')!
   clickEl = app.querySelector<HTMLInputElement>('#click')!
+  bestEl = app.querySelector<HTMLDivElement>('#best')!
+  calResultEl = app.querySelector<HTMLDivElement>('#cal-result')!
 
-  const pushConfig = () => hooks.onExerciseConfig(currentConfig())
+  const pushConfig = () => {
+    hooks.onExerciseConfig(currentConfig())
+    setBestText(null)
+  }
   durationEl.addEventListener('change', pushConfig)
   diagramEl.addEventListener('change', pushConfig)
   chordBoxes.forEach(box => box.addEventListener('change', pushConfig))
@@ -133,7 +216,49 @@ export function mountPhoneUi(hooks: PhoneUiHooks): void {
   app.querySelector<HTMLButtonElement>('#metro-start')!.addEventListener('click', hooks.onMetronomeStart)
   app.querySelector<HTMLButtonElement>('#metro-stop')!.addEventListener('click', hooks.onMetronomeStop)
 
+  const profileEl = app.querySelector<HTMLSelectElement>('#profile')!
+  const tuningEl = app.querySelector<HTMLSelectElement>('#tuning')!
+  profileEl.addEventListener('change', () => {
+    const profile = PROFILES.find(p => p.id === profileEl.value) ?? PROFILES[0]
+    tuningEl.value = profile.tuningId
+    hooks.onProfile(profile.id)
+    hooks.onTuning(profile.tuningId)
+  })
+  tuningEl.addEventListener('change', () => hooks.onTuning(tuningEl.value))
+  app.querySelector<HTMLInputElement>('#guided')!.addEventListener('change', e =>
+    hooks.onGuided((e.target as HTMLInputElement).checked),
+  )
+  app.querySelector<HTMLInputElement>('#autoswitch')!.addEventListener('change', e =>
+    hooks.onAutoSwitch((e.target as HTMLInputElement).checked),
+  )
+  app.querySelector<HTMLSelectElement>('#source')!.addEventListener('change', e =>
+    hooks.onSource((e.target as HTMLSelectElement).value as AudioSource),
+  )
+  app.querySelector<HTMLButtonElement>('#cal-run')!.addEventListener('click', hooks.onCalibrate)
+
+  const rootEl = app.querySelector<HTMLSelectElement>('#scale-root')!
+  const typeEl = app.querySelector<HTMLSelectElement>('#scale-type')!
+  const pushScale = () => hooks.onScaleConfig({ root: parseInt(rootEl.value, 10), scaleId: typeEl.value })
+  rootEl.addEventListener('change', pushScale)
+  typeEl.addEventListener('change', pushScale)
+
+  app.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach(btn =>
+    btn.addEventListener('click', () => hooks.onJumpMode(btn.dataset.mode!)),
+  )
+
   injectStyles()
+}
+
+function setBestText(text: string | null): void {
+  if (bestEl) bestEl.textContent = text ?? ''
+}
+
+export function setBestDisplay(text: string): void {
+  setBestText(text)
+}
+
+export function setCalibrationResult(text: string): void {
+  if (calResultEl) calResultEl.textContent = text
 }
 
 export function setPhoneStatus(kind: Status, text: string): void {
@@ -168,7 +293,7 @@ function injectStyles(): void {
       background: rgba(255,69,58,0.08); }
     .card { background: #2E2E2E; border: 1px solid #3E3E3E; border-radius: 12px;
       padding: 16px; }
-    .row { display: flex; align-items: center; gap: 16px; margin: 10px 0; }
+    .row { display: flex; align-items: center; gap: 16px; margin: 10px 0; flex-wrap: wrap; }
     .field { display: flex; align-items: center; gap: 8px; font-size: 13px; }
     select { background: #232323; color: #E5E5E5; border: 1px solid #3E3E3E;
       border-radius: 8px; padding: 6px 10px; font-size: 14px; }
@@ -183,6 +308,7 @@ function injectStyles(): void {
     .bpm-num { width: 64px; background: #232323; color: #E5E5E5;
       border: 1px solid #3E3E3E; border-radius: 8px; padding: 6px 8px;
       font-size: 14px; }
+    .hint { font-size: 12px; color: #A7A7A7; min-height: 16px; }
     pre { flex: 1; overflow: auto; background: #2E2E2E; border: 1px solid #3E3E3E;
       color: #3CFA44; border-radius: 12px; padding: 20px; font-size: 18px;
       line-height: 1.5; min-height: 180px; white-space: pre-wrap; }

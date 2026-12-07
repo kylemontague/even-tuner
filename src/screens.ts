@@ -1,15 +1,24 @@
-import { centsBetween, freqToNearestNote, midiFromName, midiToFreq, noteLabel } from './dsp/notes'
+import { centsBetween, freqToNearestNote, midiFromName, midiToFreq, noteLabel, NOTE_NAMES } from './dsp/notes'
 import type { AnalysisFrame } from './audio/pipeline'
-import type { AppState } from './state'
+import { AppState, AUTO_STRING } from './state'
 import type { ExerciseSnapshot } from './exercise'
 import type { MetronomeSnapshot } from './metronome'
-import { chordDiagram } from './chords-data'
+import { chordDiagram, CHORD_LIBRARY } from './chords-data'
+import { tuningById } from './tunings'
+import { scaleById, scalePitchClasses, inScale } from './dsp/scales'
+import { renderFretboard } from './fretboard'
+
+export interface GuidedInfo {
+  marks: boolean[]
+  active: number
+  progress: { done: number; total: number }
+}
 
 export function meterBar(cents: number, slots = 21): string {
   const clamped = Math.max(-50, Math.min(50, cents))
   const pos = Math.round(((clamped + 50) / 100) * (slots - 1))
   let bar = ''
-  for (let i = 0; i < slots; i++) bar += i === pos ? '█' : '─'
+  for (let i = 0; i < slots; i++) bar += i === pos ? '\u2588' : '\u2500'
   return bar
 }
 
@@ -22,16 +31,27 @@ function tuneIndicator(cents: number): string {
   return cents < 0 ? '<< flat' : 'sharp >>'
 }
 
-export function renderTunerScreen(state: AppState, frame: AnalysisFrame | null): string {
+function stringLetter(note: string): string {
+  return note.replace(/(\d+)$/, '')
+}
+
+export function renderTunerScreen(state: AppState, frame: AnalysisFrame | null, guided: GuidedInfo | null = null): string {
   const target = state.targetLabel === 'AUTO' ? null : midiFromName(state.targetLabel)
   const lines: string[] = []
-  lines.push(`TUNER  target ${state.targetLabel}`)
+
+  const guidedActive = guided !== null && guided.progress.total > 0 && state.stringIndex !== AUTO_STRING
+  if (guidedActive) {
+    lines.push(`TUNER  ${state.targetLabel}  ${guided.progress.done}/${guided.progress.total}`)
+  } else {
+    lines.push(`TUNER  target ${state.targetLabel}`)
+  }
 
   if (!frame || frame.pitch <= 0) {
     lines.push('')
     lines.push(target ? `play ${state.targetLabel}` : 'play a note')
     lines.push('')
     lines.push('listening...')
+    if (guidedActive) lines.push(marksRow(state, guided))
     return lines.join('\n')
   }
 
@@ -39,9 +59,20 @@ export function renderTunerScreen(state: AppState, frame: AnalysisFrame | null):
   const cents = target ? centsBetween(frame.pitch, midiToFreq(target)) : note.cents
   lines.push(`${noteLabel(note)}   ${signCents(cents)}`)
   lines.push(tuneIndicator(cents))
+  if (guidedActive) lines.push(marksRow(state, guided))
   lines.push('')
   lines.push(`-50 ${meterBar(cents)} +50`)
   return lines.join('\n')
+}
+
+function marksRow(state: AppState, guided: GuidedInfo): string {
+  const strings = tuningById(state.tuningId).strings
+  return strings
+    .map((s, i) => {
+      const mark = guided.marks[i] ? '*' : i === state.stringIndex ? '>' : '.'
+      return `${stringLetter(s)}${mark}`
+    })
+    .join(' ')
 }
 
 export function renderChordScreen(_state: AppState, frame: AnalysisFrame | null): string {
@@ -63,6 +94,36 @@ export function renderChordScreen(_state: AppState, frame: AnalysisFrame | null)
   return lines.join('\n')
 }
 
+export function renderLibraryScreen(state: AppState): string {
+  const chord = CHORD_LIBRARY[state.libraryIndex] ?? CHORD_LIBRARY[0]
+  const lines: string[] = []
+  lines.push(`LIBRARY  ${state.libraryIndex + 1}/${CHORD_LIBRARY.length}`)
+  lines.push(chord.name)
+  const diagram = chordDiagram(chord.name)
+  if (diagram) lines.push(...diagram)
+  lines.push('')
+  lines.push('swipe to browse')
+  return lines.join('\n')
+}
+
+export function renderScalesScreen(state: AppState, frame: AnalysisFrame | null): string {
+  const scale = scaleById(state.scaleId)
+  const pcs = scalePitchClasses(state.scaleRoot, scale)
+  const strings = tuningById(state.tuningId).strings
+  const lines: string[] = []
+  lines.push(`SCALE  ${NOTE_NAMES[state.scaleRoot]} ${scale.label}`)
+  lines.push(...renderFretboard(strings, state.scaleRoot, pcs))
+
+  const note = frame && frame.pitch > 0 ? freqToNearestNote(frame.pitch) : null
+  if (note) {
+    const verdict = inScale(((note.midi % 12) + 12) % 12, pcs) ? 'in scale' : 'off scale'
+    lines.push(`${noteLabel(note)}  ${verdict}`)
+  } else {
+    lines.push('play the scale')
+  }
+  return lines.join('\n')
+}
+
 function formatClock(totalSec: number): string {
   const m = Math.floor(totalSec / 60)
   const s = totalSec % 60
@@ -76,13 +137,17 @@ export function renderExerciseScreen(snapshot: ExerciseSnapshot): string {
     lines.push('EXERCISE')
     lines.push('')
     lines.push(`${snapshot.config.chords.length} chords - ${snapshot.config.durationSec}s`)
+    lines.push(`best ${snapshot.best ?? '-'}`)
     lines.push('')
     lines.push('swipe up to start')
     return lines.join('\n')
   }
 
   if (snapshot.finished) {
+    const acc = snapshot.attempts > 0 ? Math.round((snapshot.score / snapshot.attempts) * 100) : 0
     lines.push(`DONE  pts ${snapshot.score}/${snapshot.attempts}`)
+    lines.push(`${acc}%  streak ${snapshot.streak}  top ${snapshot.bestStreak}`)
+    lines.push(`best ${snapshot.best ?? '-'}`)
     lines.push('')
     lines.push('swipe up to go again')
     return lines.join('\n')
@@ -108,9 +173,9 @@ export function renderExerciseScreen(snapshot: ExerciseSnapshot): string {
 function beatRow(beat: number, beatsPerBar: number): string {
   let row = ''
   for (let i = 0; i < beatsPerBar; i++) {
-    if (i === beat) row += '█'
-    else if (i === 0) row += '▄'
-    else row += '─'
+    if (i === beat) row += '\u2588'
+    else if (i === 0) row += '\u2584'
+    else row += '\u2500'
   }
   return row
 }
@@ -138,9 +203,12 @@ export function renderScreen(
   frame: AnalysisFrame | null,
   exercise: ExerciseSnapshot,
   metronome: MetronomeSnapshot,
+  guided: GuidedInfo | null = null,
 ): string {
-  if (state.mode === 'tuner') return renderTunerScreen(state, frame)
+  if (state.mode === 'tuner') return renderTunerScreen(state, frame, guided)
   if (state.mode === 'chords') return renderChordScreen(state, frame)
+  if (state.mode === 'library') return renderLibraryScreen(state)
   if (state.mode === 'exercise') return renderExerciseScreen(exercise)
+  if (state.mode === 'scales') return renderScalesScreen(state, frame)
   return renderMetronomeScreen(metronome)
 }

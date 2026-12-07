@@ -1,25 +1,45 @@
-export type Mode = 'tuner' | 'chords' | 'exercise' | 'metronome'
+import { tuningById } from './tunings'
+import { CHORD_LIBRARY } from './chords-data'
 
-export const STRING_TARGETS = ['AUTO', 'E2', 'A2', 'D3', 'G3', 'B3', 'E4'] as const
+export type Mode = 'tuner' | 'chords' | 'library' | 'exercise' | 'scales' | 'metronome'
 
-const MODE_CYCLE: Mode[] = ['tuner', 'chords', 'exercise', 'metronome']
+const MODE_CYCLE: Mode[] = ['tuner', 'chords', 'library', 'exercise', 'scales', 'metronome']
+
+export const AUTO_STRING = -1
 
 export class AppState {
   mode: Mode = 'tuner'
-  targetIndex = 0
+  tuningId = 'standard'
+  stringIndex = AUTO_STRING
+  libraryIndex = 0
+  guided = true
+  scaleRoot = 9
+  scaleId = 'minor-pent'
 
   tap(): void {
     const next = (MODE_CYCLE.indexOf(this.mode) + 1) % MODE_CYCLE.length
     this.mode = MODE_CYCLE[next]
   }
 
+  setMode(mode: Mode): void {
+    if (MODE_CYCLE.includes(mode)) this.mode = mode
+  }
+
   swipe(direction: 1 | -1): void {
-    if (this.mode !== 'tuner') return
-    const count = STRING_TARGETS.length
-    this.targetIndex = (this.targetIndex + direction + count) % count
+    if (this.mode === 'tuner') {
+      const count = tuningById(this.tuningId).strings.length
+      this.stringIndex += direction
+      if (this.stringIndex < AUTO_STRING) this.stringIndex = count - 1
+      if (this.stringIndex >= count) this.stringIndex = AUTO_STRING
+    } else if (this.mode === 'library') {
+      const count = CHORD_LIBRARY.length
+      this.libraryIndex = (this.libraryIndex + direction + count) % count
+    }
   }
 
   get targetLabel(): string {
-    return STRING_TARGETS[this.targetIndex]
+    if (this.mode !== 'tuner') return 'AUTO'
+    const strings = tuningById(this.tuningId).strings
+    return this.stringIndex < 0 ? 'AUTO' : strings[this.stringIndex]
   }
 }
