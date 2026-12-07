@@ -1,20 +1,28 @@
-# Even Tuner
+# FretLens
 
-A guitar tuner and chord recogniser for the [Even Realities G2](https://www.evenrealities.com) smart glasses, built as an [Even Hub](https://hub.evenrealities.com) plugin.
+A hands-free guitar practice companion with tuning, chord recognition, a chord wheel, scales and a metronome for the [Even Realities G2](https://www.evenrealities.com) smart glasses, built as an [Even Hub](https://hub.evenrealities.com) plugin.
 
 Listen through the glasses' four-mic array, run FFT + pitch detection on the phone, and show the result on the lens: the note you are playing (e.g. `G#2`), how many cents flat or sharp you are, and a tuning meter. Chord mode names the chord you are strumming (e.g. `Am`, `E7`).
 
 ## Screens
 
-Rendered at the G2's native 576x288 resolution from the app's own HUD renderers (`src/screens.ts`), so the layouts match what appears on the lens.
+Actual 576×288 framebuffer screenshots from Even Hub Simulator 0.9.5, running the app with repeatable demo audio and exercise progress. These README copies are composited onto black so the simulator's alpha-encoded brightness displays correctly. [Untouched app store PNGs](docs/screens/app-store/) · [All screenshots](docs/screens/contact-sheet.png).
 
-| Tuner - in tune | Tuner - flat | Chord mode |
+| Tuner - in tune | Chord recognition | Chord library |
 |---|---|---|
-| ![Tuner in tune](docs/screens/tuner-ok.png) | ![Tuner flat](docs/screens/tuner-flat.png) | ![Chord mode](docs/screens/chords.png) |
+| ![Tuner in tune](docs/screens/tuner-ok.png) | ![Chord recognition](docs/screens/chords.png) | ![Chord library](docs/screens/library.png) |
 
-| Chord wheel exercise | Visual metronome | Round summary |
+| Chord wheel exercise | Scale trainer | Visual metronome |
 |---|---|---|
-| ![Chord wheel exercise](docs/screens/exercise.png) | ![Visual metronome](docs/screens/metronome.png) | ![Round summary](docs/screens/exercise-done.png) |
+| ![Chord wheel exercise](docs/screens/exercise.png) | ![Scale trainer](docs/screens/scales.png) | ![Visual metronome](docs/screens/metronome.png) |
+
+| Tuner - flat | Bass scale trainer | Round summary |
+|---|---|---|
+| ![Tuner flat](docs/screens/tuner-flat.png) | ![Bass scale trainer](docs/screens/scales-bass.png) | ![Round summary](docs/screens/exercise-done.png) |
+
+More examples: [F chord](docs/screens/library-f.png) · [C major scale](docs/screens/scales-major.png).
+
+Regenerate the gallery and an upload ZIP with `npm run screenshots`; see the [capture instructions](docs/screens/app-store/README.md).
 
 ## Features
 
@@ -22,10 +30,11 @@ Rendered at the G2's native 576x288 resolution from the app's own HUD renderers 
 - **Guided string tuning — pick a string (or let AUTO find the note), hold it in tune for about a second, and the tuner marks it done and advances to the next one automatically, with per-string progress on the lens.
 - **Alternate tunings — Drop D, half-step down, Open G, Open D, DADGAD, bass 4-string and ukulele GCEA, selectable from the phone; swipe targets follow the active tuning.
 - **Instrument profiles — Guitar, Bass and Ukulele presets that set the tuning, the detection frequency range, and the scale-trainer fretboard.
-- **Chord mode — chromagram + chord-template matching for majors, minors, 7ths, maj7, m7, sus2, sus4, dim and power chords, with a confidence percentage and second-best guess.
-- **Chord library — swipe through the nine built-in open chords with fingering diagrams on the lens.
+- **Chord mode — chromagram + chord-template matching for majors, minors, 7ths, maj7, m7, sus2, sus4, dim and power chords, with a confidence percentage and a bitmap fretboard. Familiar chords show a standard guitar grip; other chords and alternate tunings show all chord-tone positions across frets 0–12.
+- **Stable recognition — a display filter confirms note/chord changes before showing them, smooths the cents meter, and holds through brief dropouts and fading harmonics. New pitch names need about 250 ms of agreement to replace a held note; chord replacements need about 500 ms. Silence clears held pitches after 700 ms and chords after 1.2 seconds. These times are in addition to audio analysis; exercise scoring and guided tuning keep using the original analysis frames.
+- **Chord library — swipe through the nine built-in open chords with bitmap fretboard diagrams on the lens: high strings at the top, note names, filled roots, and x marks for muted strings. These chord shapes use standard guitar tuning.
 - **Chord wheel exercise — a timed practice game with a randomised chord pool, hold-to-score recognition, live streak tracking, per-miss accuracy, and a persistent best score per round length. Duration (30–120 s), chord pool, and name-only vs name+fingering-diagram display are all configured from the phone; swipe up/down starts and stops the round.
-- **Scale trainer — an ASCII fretboard on the lens showing any of five scale patterns (major, natural minor, major/minor pentatonic, blues) in any key, for the active instrument's tuning, with a live in-scale/off-scale verdict on the note you play.
+- **Scale trainer — a bitmap fretboard on the lens showing any of five scale patterns (major, natural minor, major/minor pentatonic, blues) in any key, for the active instrument's tuning. High strings appear at the top, frets 0–12 are numbered, filled notes mark roots, and outlined notes mark the rest of the scale. A live in-scale/off-scale verdict tracks the note you play.
 - **Visual metronome — a beat pulse row on the lens with a downbeat marker, at 40–208 BPM in 2/4, 3/4, 4/4 or 6/8, with an optional sample-accurate click from the phone speaker. Beat changes bypass the render debounce for tighter visual sync.
 - **Auto mode switch** (optional) — hear a sustained confident chord while tuning and the app jumps to chord mode; a stable single note in chord mode jumps back. Power chords are ignored so single-string tuning doesn't false-trigger.
 - **Audio source — glasses mic (default) or phone mic fallback; the phone path captures at the native rate, resamples to 16 kHz, and releases the glasses microphones.
@@ -41,6 +50,8 @@ Rendered at the G2's native 576x288 resolution from the app's own HUD renderers 
 | Double-tap | Exit app |
 
 Everything else — instrument profile, tuning, guided tuning, mic source, auto-switch, scale root/pattern, exercise settings, metronome settings, and the sync test — lives in the phone WebView panel, which also has one-tap buttons to jump straight to any mode.
+
+The library and exercise's optional chord diagrams share the bitmap fretboard renderer with scales. Images are split into four tiles; only changed tiles are sent when notes change. Timers, scores and live note feedback use separate text updates. The SDK replaces a complete image container per update, so this reduces transfers at tile granularity rather than patching individual pixels on the glasses.
 
 ## Architecture
 
@@ -61,6 +72,8 @@ Why two detectors? FFT resolution at 16 kHz is ~2 Hz per bin — fine for a chro
 
 ## Getting started
 
+Use Node.js 20.19+, 22.12+, or 24+ to match the Vite and Vitest requirements.
+
 ```bash
 npm install
 npm run dev        # Vite dev server on :5173
@@ -76,7 +89,7 @@ On first launch the companion app asks for microphone permission — grant it; t
 ## Pack for distribution
 
 ```bash
-npm run pack       # type-checks, builds, produces .ehpk
+npm run pack       # type-checks, builds, produces fretlens.ehpk
 ```
 
 ## Tests
@@ -108,7 +121,9 @@ npm test
 | `src/tunings.ts` | Tuning presets (standard, drop D, open G/D, DADGAD, bass, ukulele) |
 | `src/profiles.ts` | Instrument profiles: tuning + detection frequency range |
 | `src/dsp/scales.ts` | Scale patterns and pitch-class membership |
-| `src/fretboard.ts` | ASCII fretboard renderer for the scale trainer |
+| `src/fretboard-bitmap.ts` | Native-resolution scale/chord fretboard drawing and PNG tiles |
+| `src/glasses-display.ts` | Serialized text/image updates; sends only changed image tiles |
+| `src/recognition.ts` | Pitch/chord display persistence, confidence gating and cents smoothing |
 | `src/autoswitch.ts` | Tuner ↔ chords auto-switching heuristic |
 | `src/phone-mic.ts` | Phone microphone capture, float→s16le, 48 kHz→16 kHz resampler |
 | `src/calibration.ts` | Click/pulse sync-test statistics |

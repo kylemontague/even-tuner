@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ExerciseGame, HOLD_FRAMES, COOLDOWN_FRAMES } from '../src/exercise'
-import { renderExerciseScreen } from '../src/screens'
+import { renderExerciseScreen, screenDiagram } from '../src/screens'
+import { AppState } from '../src/state'
 import { CHORD_LIBRARY, chordDiagram } from '../src/chords-data'
 import { CHORD_SHAPES } from '../src/dsp/chords'
 import { NOTE_NAMES } from '../src/dsp/notes'
@@ -161,13 +162,18 @@ describe('exercise screen', () => {
     game.start(0)
     const withDiagram = renderExerciseScreen(game.snapshot(0))
     expect(withDiagram).toContain('C')
-    expect(withDiagram).toContain('e 0----')
+    const state = new AppState()
+    state.mode = 'exercise'
+    expect(screenDiagram(state, game.snapshot(0))).toEqual({ chordName: 'C' })
+    expect(withDiagram).not.toContain('e 0----')
 
     game.stop()
+    expect(screenDiagram(state, game.snapshot(0))).toBeUndefined()
     game.configure({ durationSec: 60, chords: ['C'], showDiagram: false })
     game.start(0)
     const without = renderExerciseScreen(game.snapshot(0))
     expect(without).not.toContain('e 0----')
+    expect(screenDiagram(state, game.snapshot(0))).toBeUndefined()
   })
 })
 
@@ -182,8 +188,13 @@ describe('chord library', () => {
 
   it('renders the C diagram with muted low E and fret 3 on A', () => {
     const lines = chordDiagram('C')!
-    expect(lines[0]).toBe('E x----')
-    expect(lines[1]).toBe('A --3--')
-    expect(lines[5]).toBe('e 0----')
+    expect(lines).toEqual([
+      'e 0----',
+      'B 1----',
+      'G 0----',
+      'D -2---',
+      'A --3--',
+      'E x----',
+    ])
   })
 })

@@ -3,7 +3,6 @@ import {
   AudioInputSource,
   TextContainerProperty,
   CreateStartUpPageContainer,
-  TextContainerUpgrade,
   OsEventTypeList,
 } from '@evenrealities/even_hub_sdk'
 import { AudioPipeline, type AnalysisFrame } from './audio/pipeline'
@@ -17,10 +16,14 @@ import { startPhoneMic, type PhoneMicHandle } from './phone-mic'
 import { profileById } from './profiles'
 import { tuningById } from './tunings'
 import { centsBetween, midiFromName, midiToFreq } from './dsp/notes'
-import { renderScreen } from './screens'
-import { mountPhoneUi, setPhoneStatus, setPreview, setBestDisplay, setCalibrationResult } from './phone-ui'
+import { renderScreen, screenDiagram } from './screens'
+import { mountPhoneUi, setPhoneStatus, setPreview, setScalePreview, setBestDisplay, setCalibrationResult } from './phone-ui'
+import { GlassesDisplay } from './glasses-display'
+import { RecognitionFilter } from './recognition'
 
 const state = new AppState()
+const recognition = new RecognitionFilter()
+let lastFrame: AnalysisFrame | null = null
 const exercise = new ExerciseGame()
 const guidedTuner = new GuidedTuner()
 const autoswitch = new AutoSwitch()
@@ -76,7 +79,7 @@ function currentScreen(): string {
 }
 
 function bestKey(durationSec: number): string {
-  return `even-tuner-best-${durationSec}`
+  return `fretlens-best-${durationSec}`
 }
 
 function loadBest(durationSec: number): number | null {
@@ -120,10 +123,14 @@ mountPhoneUi({
     flushRender()
   },
   onProfile: profileId => {
+    recognition.reset()
+    lastFrame = null
     const profile = profileById(profileId)
     pipeline.setRange(profile.minFreq, profile.maxFreq)
   },
   onTuning: tuningId => {
+    recognition.reset()
+    lastFrame = null
     state.tuningId = tuningId
     state.stringIndex = AUTO_STRING
     guidedTuner.reset()
@@ -135,6 +142,8 @@ mountPhoneUi({
     scheduleGlassesRender()
   },
   onSource: async source => {
+    recognition.reset()
+    lastFrame = null
     if (source === 'phone') {
       await bridge.audioControl(false)
       phoneMic = await startPhoneMic(pcm => pipeline.pushPcm(pcm))
@@ -177,7 +186,7 @@ mountPhoneUi({
       const when = base + offset / 1000
       playClickAt(when, true)
       window.setTimeout(() => {
-        void sendTextNow('SYNC TEST\n\nCLICK')
+        void sendTextNow('SYNC TEST\n\nCLICK', false)
         calibration.record((audioCtx!.currentTime - when) * 1000)
         if (i === pulses.length - 1) {
           window.setTimeout(() => {
@@ -218,18 +227,26 @@ if (created !== 0) {
   console.error('createStartUpPageContainer failed:', created)
 }
 
-let lastFrame: AnalysisFrame | null = null
-let lastRender = currentScreen()
+const display = new GlassesDisplay(bridge, setScalePreview)
+let lastRender = renderKey(currentScreen())
 let renderTimer: number | null = null
 let autoSwitchEnabled = false
 let exerciseWasRunning = false
 
-async function sendTextNow(content: string): Promise<void> {
-  lastRender = content
+function renderKey(content: string, bitmap = true): string {
+  return JSON.stringify([content, bitmap ? screenDiagram(state, exercise.snapshot(Date.now()), lastFrame) : null])
+}
+
+async function sendTextNow(content: string, bitmap = true): Promise<void> {
+  lastRender = renderKey(content, bitmap)
   setPreview(content)
-  await bridge.textContainerUpgrade(
-    new TextContainerUpgrade({ containerID: 1, containerName: 'tuner', content }),
-  )
+  try {
+    await display.render({ content, diagram: bitmap ? screenDiagram(state, exercise.snapshot(Date.now()), lastFrame) : undefined })
+  } catch (error) {
+    lastRender = ''
+    setPhoneStatus('error', 'Display update failed; retrying')
+    console.error('Display update failed:', error)
+  }
 }
 
 function flushRender(): void {
@@ -238,7 +255,7 @@ function flushRender(): void {
     renderTimer = null
   }
   const content = currentScreen()
-  if (content !== lastRender) void sendTextNow(content)
+  if (renderKey(content) !== lastRender) void sendTextNow(content)
 }
 
 function scheduleGlassesRender(): void {
@@ -246,13 +263,13 @@ function scheduleGlassesRender(): void {
   renderTimer = window.setTimeout(() => {
     renderTimer = null
     const content = currentScreen()
-    if (content === lastRender) return
+    if (renderKey(content) === lastRender) return
     void sendTextNow(content)
   }, 150)
 }
 
 const pipeline = new AudioPipeline((frame: AnalysisFrame) => {
-  lastFrame = frame
+  lastFrame = recognition.update(frame, performance.now())
   exercise.onFrame(frame)
 
   if (state.mode === 'tuner' && state.guided && state.stringIndex !== AUTO_STRING && frame.pitch > 0) {

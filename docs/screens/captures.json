@@ -1,0 +1,56 @@
+{
+  "capturedAt": "2026-12-07T10:09:53.787Z",
+  "simulator": "0.9.5",
+  "size": [
+    576,
+    288
+  ],
+  "source": "Unmodified simulator glasses framebuffer exports",
+  "demoInput": "Deterministic synthesized audio, exercise progress and configuration; production app module and SDK renderer",
+  "captures": [
+    {
+      "name": "tuner-ok",
+      "content": "TUNER  target E2\nE2   0c\nOK\n\n-50 ──────────█────────── +50"
+    },
+    {
+      "name": "tuner-flat",
+      "content": "TUNER  target E2\nE2   -18c\n<< flat\n\n-50 ──────█────────────── +50"
+    },
+    {
+      "name": "chords",
+      "content": "CHORDS  Am   100%\nStandard guitar shape\nFilled: root   x: muted"
+    },
+    {
+      "name": "library",
+      "content": "LIBRARY  5/9   C\nFilled: root   x: muted\nswipe to browse"
+    },
+    {
+      "name": "library-f",
+      "content": "LIBRARY  9/9   F\nFilled: root   x: muted\nswipe to browse"
+    },
+    {
+      "name": "exercise",
+      "content": "EX 0:48  pts 4\nAm\nFilled: root   x: muted"
+    },
+    {
+      "name": "scales",
+      "content": "SCALE  A min pent\nFilled: root   Ring: scale\nA3  in scale"
+    },
+    {
+      "name": "scales-major",
+      "content": "SCALE  C major\nFilled: root   Ring: scale\nA3  in scale"
+    },
+    {
+      "name": "scales-bass",
+      "content": "SCALE  A min pent\nFilled: root   Ring: scale\nA3  in scale"
+    },
+    {
+      "name": "metronome",
+      "content": "METRO  92bpm 4/4\nbar 1  beat 1/4\n█───\n\nswipe down to stop"
+    },
+    {
+      "name": "exercise-done",
+      "content": "DONE  pts 4/4\n100%  streak 4  top 4\nbest 9\n\nswipe up to go again"
+    }
+  ]
+}

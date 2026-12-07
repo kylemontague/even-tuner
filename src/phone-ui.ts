@@ -76,7 +76,7 @@ export function mountPhoneUi(hooks: PhoneUiHooks): void {
 
   app.innerHTML = `
     <main class="panel">
-      <h1>Even Tuner</h1>
+      <h1>FretLens</h1>
       <div id="status" class="status">Connecting...</div>
 
       <section class="card">
@@ -269,6 +269,15 @@ export function setPhoneStatus(kind: Status, text: string): void {
 
 export function setPreview(content: string): void {
   if (previewEl) previewEl.textContent = content
+}
+
+export function setScalePreview(canvas: HTMLCanvasElement | null): void {
+  document.getElementById('scale-preview')?.remove()
+  if (!canvas || !previewEl) return
+  canvas.id = 'scale-preview'
+  canvas.setAttribute('aria-label', 'Fretboard, high strings at the top; filled notes are roots')
+  canvas.style.cssText = 'display:block;width:100%;height:auto;margin-top:16px;background:#000'
+  previewEl.before(canvas)
 }
 
 function injectStyles(): void {

@@ -23,7 +23,7 @@ export function chordDiagram(name: string): string[] | null {
   if (!chord) return null
 
   const lines: string[] = []
-  for (let s = 0; s < 6; s++) {
+  for (let s = STRING_LABELS.length - 1; s >= 0; s--) {
     const fret = chord.frets[s]
     let row = `${STRING_LABELS[s]} `
     for (let j = 1; j <= DIAGRAM_FRETS; j++) {

@@ -13,6 +13,8 @@ const RING_CAPACITY = 2 * FFT_SIZE
 export interface AnalysisFrame {
   rms: number
   pitch: number
+  /** Stable display identity, supplied by the presentation filter. */
+  pitchMidi?: number
   pitchProbability: number
   chroma: Float64Array | null
   chords: ChordMatch[]
